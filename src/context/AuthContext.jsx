@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { apiPost } from '../api'
 
 const AuthContext = createContext()
 
@@ -77,159 +78,61 @@ export function AuthProvider({ children }) {
     }
   }, [user])
 
-  const signup = (userData) => {
-    const { role = 'student' } = userData
-    
-    // Validate email doesn't already exist
-    const accounts = JSON.parse(localStorage.getItem('healthsupport_accounts') || '[]')
-    const doctors = JSON.parse(localStorage.getItem('healthsupport_doctors') || '[]')
-    
-    if (accounts.some(acc => acc.email === userData.email)) {
-      throw new Error('Email already registered')
-    }
-    if (doctors.some(doc => doc.email === userData.email)) {
-      throw new Error('Email already registered as a doctor')
-    }
-
-    if (role === 'doctor') {
-      // Doctor signup
-      if (!userData.email.startsWith('dr.') || !userData.email.endsWith('@gmail.com')) {
-        throw new Error('Doctor email must follow format: dr.<name>@gmail.com')
-      }
-
-      const newDoctor = {
-        id: Date.now(),
+  const signup = async (userData) => {
+    try {
+      const response = await apiPost('/auth/register', {
         name: userData.name,
         email: userData.email,
         password: userData.password,
-        specialization: userData.specialization || 'Not specified',
-        phone: userData.phone,
-        active: true,
-        createdAt: new Date().toISOString(),
-      }
-
-      doctors.push(newDoctor)
-      localStorage.setItem('healthsupport_doctors', JSON.stringify(doctors))
-
-      // Set current user
+        role: userData.role || 'STUDENT'
+      });
+      // Try to auto-login
       const userObject = {
-        name: userData.name,
-        email: userData.email,
-        phone: userData.phone,
-        specialization: newDoctor.specialization,
-        role: 'doctor',
-        doctorId: newDoctor.id,
-        createdAt: new Date().toISOString(),
-      }
-      setUser(userObject)
-      return userObject
-    } else {
-      // Student signup
-      const newStudent = {
-        ...userData,
-        role: 'student',
-        studentId: userData.studentId,
-        createdAt: new Date().toISOString(),
-      }
+        name: response.name,
+        email: response.email,
+        role: response.role,
+        createdAt: response.createdAt || new Date().toISOString(),
+      };
       
-      accounts.push(newStudent)
-      localStorage.setItem('healthsupport_accounts', JSON.stringify(accounts))
-
-      // Set current user
-      const userObject = {
-        name: userData.name,
-        email: userData.email,
-        phone: userData.phone,
-        studentId: userData.studentId,
-        role: 'student',
-        createdAt: new Date().toISOString(),
+      const loginPayload = { email: userData.email, password: userData.password };
+      try {
+        const loginResponse = await apiPost('/auth/login', loginPayload);
+        if (loginResponse.token) {
+          localStorage.setItem('healthsupport_token', loginResponse.token);
+          setUser(userObject);
+        }
+      } catch (e) {
+        console.error("Login after register failed", e);
       }
-      setUser(userObject)
-      return userObject
+      return userObject;
+    } catch (err) {
+      throw new Error(err.message || 'Error occurred during registration');
     }
   }
 
-  const login = (email, password, role = 'student') => {
-    const accounts = JSON.parse(localStorage.getItem('healthsupport_accounts') || '[]')
-    const normalizedRole = normalizeRole(role, email)
-
-    // Check for admin credentials
-    if (normalizedRole === 'admin') {
-      const adminAccounts = [
-        { email: 'admin@gmail.com', password: 'admin@888', role: 'admin' },
-      ]
-      const admin = adminAccounts.find(acc => acc.email === email && acc.password === password)
-      if (admin) {
-        const userObject = {
-          name: 'System Admin',
-          email: admin.email,
-          role: normalizeRole('admin', admin.email),
-          loginTime: new Date().toISOString(),
-        }
-        setUser(userObject)
-        return userObject
-      } else {
-        throw new Error('Invalid admin credentials')
-      }
-    } else if (email.endsWith('@gmail.com') && email.includes('dr.')) {
-      // Check for doctor credentials
-      const doctorAccounts = JSON.parse(localStorage.getItem('healthsupport_doctors') || '[]')
-      const doctor = doctorAccounts.find(acc => acc.email === email && acc.password === password && acc.active)
-      if (doctor) {
-        const userObject = {
-          name: doctor.name,
-          email: doctor.email,
-          specialization: doctor.specialization,
-          role: 'doctor',
-          doctorId: doctor.id,
-          loginTime: new Date().toISOString(),
-        }
-        setUser(userObject)
-        return userObject
-      } else {
-        throw new Error('Invalid doctor credentials or account is inactive')
-      }
-    } else {
-      // Check for demo student credentials first
-      const demoStudents = [
-        { email: 'student@healthsupport.com', password: 'student123', name: 'Demo Student', phone: '123-456-7890' },
-        { email: 'john@student.com', password: 'Student@123', name: 'John Doe', phone: '555-0100' },
-        { email: 'sarah@student.com', password: 'Student@123', name: 'Sarah Smith', phone: '555-0101' },
-      ]
+  const login = async (email, password, role = 'student') => {
+    try {
+      const response = await apiPost('/auth/login', { email, password });
       
-      const demoStudent = demoStudents.find(acc => acc.email === email && acc.password === password)
-      if (demoStudent) {
+      if (response.token) {
+        localStorage.setItem('healthsupport_token', response.token);
+        
         const userObject = {
-          name: demoStudent.name,
-          email: demoStudent.email,
-          phone: demoStudent.phone,
-          role: normalizeRole('student'),
+          email: email,
+          role: response.role ? response.role.toLowerCase() : normalizeRole(role, email),
           loginTime: new Date().toISOString(),
         }
-        setUser(userObject)
-        return userObject
+        setUser(userObject);
+        return userObject;
       }
-      
-      // Regular student login from registered accounts
-      const account = accounts.find(acc => acc.email === email && acc.password === password)
-      if (!account) {
-        throw new Error('Invalid email or password. Please use demo credentials or sign up.')
-      }
-
-      const userObject = {
-        name: account.name,
-        email: account.email,
-        phone: account.phone,
-        role: normalizeRole('student'),
-        loginTime: new Date().toISOString(),
-      }
-      setUser(userObject)
-      return userObject
+    } catch (err) {
+      throw new Error(err.message || 'Invalid email or password');
     }
   }
 
   const logout = () => {
-    setUser(null)
+    localStorage.removeItem('healthsupport_token');
+    setUser(null);
   }
 
   const createDoctorAccount = (doctorData) => {

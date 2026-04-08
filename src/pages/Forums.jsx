@@ -18,7 +18,7 @@ import Layout from '../layouts/Layout'
 import AIAssistant from '../components/AIAssistant'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { supabase } from '../lib/supabase'
+import { apiGet, apiPost } from '../api'
 
 const CATEGORIES = [
   {
@@ -82,34 +82,27 @@ export default function Forums() {
   const fetchPosts = async () => {
     try {
       setLoading(true)
-      
-      // If Supabase is not configured, use mock data
-      if (!supabase) {
-        setPosts(getMockPosts())
-        setLoading(false)
-        return
-      }
-      
-      let query = supabase
-        .from('posts')
-        .select('*')
-        .order('created_at', { ascending: false })
-
-      if (selectedCategory) {
-        query = query.eq('category', selectedCategory)
-      }
-
-      const { data, error } = await query
-
-      if (error) {
-        console.error('Error fetching posts:', error)
-        // Use mock data if Supabase is not configured
-        setPosts(getMockPosts())
+      const data = await apiGet('/posts')
+      if (data) {
+        // Map backend DTO to component format
+        const formattedPosts = data.map(backendPost => ({
+          ...backendPost,
+          id: backendPost.id,
+          content: backendPost.content,
+          title: `Post ${backendPost.id}`, // Placeholder since backend lacks title
+          category: 'general-wellness', // Placeholder since backend lacks category
+          author_name: backendPost.authorName,
+          is_anonymous: backendPost.anonymous,
+          likes_count: backendPost.likesCount,
+          created_at: new Date().toISOString() // Placeholder
+        }))
+        // Filter by category if needed (all will be 'general-wellness' unless updated)
+        setPosts(formattedPosts)
       } else {
-        setPosts(data || [])
+        setPosts(getMockPosts())
       }
     } catch (error) {
-      console.error('Error:', error)
+      console.error('Error fetching posts:', error)
       setPosts(getMockPosts())
     } finally {
       setLoading(false)
@@ -117,76 +110,17 @@ export default function Forums() {
   }
 
   const subscribeToNewPosts = () => {
-    // Skip subscription if Supabase is not configured
-    if (!supabase) return null
-    
-    try {
-      const subscription = supabase
-        .channel('posts')
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'posts',
-          filter: selectedCategory ? `category=eq.${selectedCategory}` : undefined
-        }, (payload) => {
-          setPosts((current) => [payload.new, ...current])
-        })
-        .on('postgres_changes', {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'posts'
-        }, (payload) => {
-          setPosts((current) =>
-            current.map((post) => post.id === payload.new.id ? payload.new : post)
-          )
-        })
-        .subscribe()
-
-      return subscription
-    } catch (error) {
-      console.error('Error subscribing to posts:', error)
-      return null
-    }
+    return null;
   }
 
   const fetchUserLikes = async () => {
-    if (!supabase) return
-    
-    try {
-      const { data, error } = await supabase
-        .from('post_likes')
-        .select('post_id')
-        .eq('user_id', user.id)
-
-      if (error) {
-        console.error('Error fetching likes:', error)
-      } else {
-        setLikedPosts(new Set(data.map((like) => like.post_id)))
-      }
-    } catch (error) {
-      console.error('Error:', error)
-    }
+    // Currently backend doesn't provide an endpoint for specifically finding user likes 
+    // without returning all posts first. We can skip or rely on getMockLikes.
   }
 
   const fetchReplies = async (postId) => {
-    if (!supabase) return []
-    
-    try {
-      const { data, error } = await supabase
-        .from('replies')
-        .select('*')
-        .eq('post_id', postId)
-        .order('created_at', { ascending: true })
-
-      if (error) {
-        console.error('Error fetching replies:', error)
-        return []
-      }
-      return data || []
-    } catch (error) {
-      console.error('Error:', error)
-      return []
-    }
+    // Implementation needed if backend supports fetching replies directly.
+    return []
   }
 
   const handleCreatePost = async (e) => {
@@ -197,34 +131,19 @@ export default function Forums() {
     }
 
     try {
+      // Backend expects: content, anonymous, authorName. 
+      // It does not capture category or title yet. Send title as part of content.
+      const contentWithTitle = `[${newPost.title}]\n\n${newPost.content}`
       const postData = {
-        title: newPost.title.trim(),
-        content: newPost.content.trim(),
-        category: newPost.category,
-        is_anonymous: newPost.isAnonymous,
-        author_id: user?.id || null,
-        author_name: newPost.isAnonymous ? 'Anonymous' : (user?.email || 'Student'),
-        likes_count: 0
+        content: contentWithTitle,
+        anonymous: newPost.isAnonymous,
+        authorName: newPost.isAnonymous ? 'Anonymous' : (user?.email || 'Student')
       }
 
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('posts')
-          .insert([postData])
-          .select()
-
-        if (error) {
-          console.error('Error creating post:', error)
-        }
-      }
+      await apiPost('/posts', postData)
       
-      // Add to local state (works with or without Supabase)
-      const mockPost = {
-        id: Date.now(),
-        created_at: new Date().toISOString(),
-        ...postData
-      }
-      setPosts((current) => [mockPost, ...current])
+      // refresh posts
+      fetchPosts()
 
       // Reset form
       setNewPost({
@@ -236,60 +155,35 @@ export default function Forums() {
       setShowCreatePost(false)
     } catch (error) {
       console.error('Error:', error)
+      alert("Error creating post")
     }
   }
 
   const handleLikePost = async (postId) => {
-    if (!user) return
-
-    const isLiked = likedPosts.has(postId)
+    if (!user) {
+      alert("Please login to like posts")
+      return
+    }
 
     try {
-      if (supabase) {
-        if (isLiked) {
-          // Unlike
-          await supabase
-            .from('post_likes')
-            .delete()
-            .eq('post_id', postId)
-            .eq('user_id', user.id)
-        } else {
-          // Like
-          await supabase.from('post_likes').insert([{
-            post_id: postId,
-            user_id: user.id
-          }])
-        }
-      }
+      await apiPost(`/posts/${postId}/like`, {})
       
-      // Update local state (works with or without Supabase)
+      // Assume like is toggled or added (backend handles it)
+      fetchPosts()
+
+      const isLiked = likedPosts.has(postId)
       if (isLiked) {
         setLikedPosts((current) => {
           const updated = new Set(current)
           updated.delete(postId)
           return updated
         })
-
-        setPosts((current) =>
-          current.map((post) =>
-            post.id === postId
-              ? { ...post, likes_count: Math.max(0, (post.likes_count || 0) - 1) }
-              : post
-          )
-        )
       } else {
         setLikedPosts((current) => new Set([...current, postId]))
-
-        setPosts((current) =>
-          current.map((post) =>
-            post.id === postId
-              ? { ...post, likes_count: (post.likes_count || 0) + 1 }
-              : post
-          )
-        )
       }
     } catch (error) {
       console.error('Error toggling like:', error)
+      alert("Failed to like post")
     }
   }
 
@@ -298,36 +192,21 @@ export default function Forums() {
 
     try {
       const replyData = {
-        post_id: postId,
-        content: replyContent.trim(),
-        author_id: user?.id || null,
-        author_name: user?.email || 'Student',
-        is_anonymous: false
+        text: replyContent.trim(),
+        authorName: user?.name || user?.email || 'Student'
       }
 
-      let newReply
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('replies')
-          .insert([replyData])
-          .select()
-
-        if (error) {
-          console.error('Error creating reply:', error)
-        } else {
-          newReply = data[0]
-        }
-      }
+      await apiPost(`/posts/${postId}/comment`, replyData)
       
-      // Add to local state (works with or without Supabase)
-      if (!newReply) {
-        newReply = {
-          id: Date.now(),
-          created_at: new Date().toISOString(),
-          ...replyData
-        }
+      // Refetch post threads or update state manually
+      // Assuming toggleReplies fetches all existing answers next time user toggles it
+      const newReply = { 
+        id: Date.now(), 
+        content: replyData.text,
+        author_name: replyData.authorName,
+        is_anonymous: false,
+        created_at: new Date().toISOString() 
       }
-      
       setReplies((current) => ({
         ...current,
         [postId]: [...(current[postId] || []), newReply]
@@ -337,6 +216,7 @@ export default function Forums() {
       setReplyingTo(null)
     } catch (error) {
       console.error('Error:', error)
+      alert("Failed to reply")
     }
   }
 

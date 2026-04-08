@@ -123,7 +123,7 @@ export default function Login() {
     return newErrors
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const newErrors = validateForm()
     
@@ -134,7 +134,7 @@ export default function Login() {
             setErrors({ form: 'Admins cannot self-register. Contact system administrator.' })
             return
           }
-          signup({
+          await signup({
             name: formData.name,
             email: formData.email,
             password: formData.password,
@@ -152,7 +152,7 @@ export default function Login() {
           }, 1500)
         } else {
           // Call login function from AuthContext
-          const loggedInUser = login(formData.email, formData.password, userRole)
+          const loggedInUser = await login(formData.email, formData.password, userRole)
           setSubmitted(true)
           const redirectPath = {
             'admin': '/admin/dashboard',

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import Layout from '../layouts/Layout'
 import AIAssistant from '../components/AIAssistant'
 import { User, Phone, Users, X, ArrowRight, BookOpen, Check, Sparkles, ShoppingCart, Bookmark, Clock } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { apiPost } from '../api'
 
 export default function Therapy() {
   const [selectedTherapist, setSelectedTherapist] = useState(null)
@@ -132,50 +132,31 @@ export default function Therapy() {
 
     setBookingSubmitting(true)
 
+    // Parse timeSlot "09:00 AM - 10:00 AM" into "09:00:00" for backend LocalTime
+    let timeFormatted = "09:00:00";
+    if (bookingForm.timeSlot.includes("10:00")) timeFormatted = "10:00:00";
+    if (bookingForm.timeSlot.includes("11:00")) timeFormatted = "11:00:00";
+    if (bookingForm.timeSlot.includes("02:00 PM")) timeFormatted = "14:00:00";
+    if (bookingForm.timeSlot.includes("03:00 PM")) timeFormatted = "15:00:00";
+    if (bookingForm.timeSlot.includes("04:00 PM")) timeFormatted = "16:00:00";
+
     const payload = {
-      doctor_name: bookingForm.doctorName,
-      student_contact: bookingForm.contactNumber,
-      attendees_count: bookingForm.numberOfPeople,
-      status: 'pending'
+      date: bookingForm.requestedDate,
+      time: timeFormatted,
+      status: 'PENDING'
     }
 
-    if (supabase) {
-      const { error } = await supabase
-        .from('therapy_requests')
-        .insert(payload)
-
-      if (error) {
-        console.error('Failed to create therapy request:', error)
-        setBookingSubmitting(false)
-        return
-      }
-      // Only show success after database confirms (no error)
+    try {
+      await apiPost('/sessions', payload)
+      // Success
       setShowBookingModal(false)
       setBookingSuccess(true)
       setBookingSubmitting(false)
-    } else {
-      const therapyRequest = {
-        id: Date.now(),
-        studentName: bookingForm.studentName,
-        doctorName: bookingForm.doctorName,
-        contactNumber: bookingForm.contactNumber,
-        numberOfPeople: bookingForm.numberOfPeople,
-        issue: bookingForm.issue,
-        severity: bookingForm.severity,
-        requestedDate: bookingForm.requestedDate,
-        timeSlot: bookingForm.timeSlot,
-        createdAt: new Date().toISOString(),
-        status: 'Pending'
-      }
-
-      const existingRequests = JSON.parse(localStorage.getItem('therapy_requests') || '[]')
-      existingRequests.push(therapyRequest)
-      localStorage.setItem('therapy_requests', JSON.stringify(existingRequests))
-      
-      // Show success for localStorage (synchronous operation)
-      setShowBookingModal(false)
-      setBookingSuccess(true)
+    } catch (error) {
+      console.error('Failed to create therapy request:', error)
+      alert(error.message || 'Error occurred while booking the session')
       setBookingSubmitting(false)
+      return
     }
     
     // Reset form after 3 seconds

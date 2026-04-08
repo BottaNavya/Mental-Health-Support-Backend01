@@ -3,17 +3,41 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '../layouts/Layout'
 import AIAssistant from '../components/AIAssistant'
+import { apiGet } from '../api'
 import { BookOpen, Music, FileText, Video, Zap, Heart, ExternalLink, Lightbulb, Stethoscope } from 'lucide-react'
 
 export default function Resources() {
   const [doctorTips, setDoctorTips] = useState([])
+  const [resources, setResources] = useState([])
 
   useEffect(() => {
+    const fetchResources = async () => {
+      try {
+        const data = await apiGet('/resources');
+        if (data && data.length > 0) {
+          // Transform backend resources if needed
+          setResources(data.map(item => ({
+            ...item,
+            category: item.type || 'Article',
+            tag: item.tags || 'general',
+            icon: item.type === 'video' ? Video : BookOpen, 
+          })));
+        } else {
+          setResources(fallbackResources);
+        }
+      } catch (err) {
+        console.error("Failed to fetch resources, using fallback", err);
+        setResources(fallbackResources);
+      }
+    };
+    
+    fetchResources();
+
     const tips = JSON.parse(localStorage.getItem('doctor_tips') || '[]')
     setDoctorTips(tips)
   }, [])
 
-  const resources = [
+  const fallbackResources = [
     {
       title: 'Understanding Stress & How to Manage It',
       category: 'Article',
