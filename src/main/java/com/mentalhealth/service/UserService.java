@@ -33,6 +33,68 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    public java.util.List<com.mentalhealth.dto.UserDto> getAllUsersForAdmin() {
+        return userRepository.findAll().stream()
+                .filter(u -> u.getRole() != Role.ADMIN) // Exclude admins from the management list
+                .map(u -> new com.mentalhealth.dto.UserDto(u.getId(), u.getName(), u.getEmail(), u.getRole(), u.getSpecialization(), u.isActive()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    public com.mentalhealth.dto.UserDto createUserByAdmin(com.mentalhealth.dto.AdminUserRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("Email already taken");
+        }
+        User user = new User();
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setRole(request.getRole() != null ? request.getRole() : Role.STUDENT);
+        user.setSpecialization(request.getSpecialization());
+        user.setActive(true);
+        
+        User saved = userRepository.save(user);
+        return new com.mentalhealth.dto.UserDto(saved.getId(), saved.getName(), saved.getEmail(), saved.getRole(), saved.getSpecialization(), saved.isActive());
+    }
+
+    public com.mentalhealth.dto.UserDto updateUserByAdmin(Long id, com.mentalhealth.dto.AdminUserRequest request) {
+        User user = userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        
+        // If email changed, check if it's already taken
+        if (!user.getEmail().equals(request.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("Email already taken by another user");
+        }
+        
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        
+        if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+        }
+        
+        if (request.getRole() != null) {
+            user.setRole(request.getRole());
+        }
+        
+        user.setSpecialization(request.getSpecialization());
+        
+        User saved = userRepository.save(user);
+        return new com.mentalhealth.dto.UserDto(saved.getId(), saved.getName(), saved.getEmail(), saved.getRole(), saved.getSpecialization(), saved.isActive());
+    }
+
+    public void deleteUserByAdmin(Long id) {
+        if (!userRepository.existsById(id)) {
+            throw new IllegalArgumentException("User not found");
+        }
+        userRepository.deleteById(id);
+    }
+
+    public com.mentalhealth.dto.UserDto toggleUserStatus(Long id) {
+        User user = userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
+        user.setActive(!user.isActive());
+        User saved = userRepository.save(user);
+        return new com.mentalhealth.dto.UserDto(saved.getId(), saved.getName(), saved.getEmail(), saved.getRole(), saved.getSpecialization(), saved.isActive());
+    }
+
     @java.lang.SuppressWarnings("all")
     public UserService(final UserRepository userRepository, final PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;

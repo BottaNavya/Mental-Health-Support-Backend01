@@ -3,7 +3,6 @@ package com.mentalhealth.entity;
 
 import com.mentalhealth.entity.enums.Role;
 import jakarta.persistence.*;
-import lombok.*;
 
 @Entity
 @Table(name = "users")
@@ -11,127 +10,87 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    
     private String name;
+    
     @Column(unique = true, nullable = false)
     private String email;
+    
     private String password;
+    
     @Enumerated(EnumType.STRING)
     private Role role;
+    
+    private String specialization; // Used for doctors
+    
+    private boolean active = true; // Status toggle for admin panel
 
-    @java.lang.SuppressWarnings("all")
     public Long getId() {
         return this.id;
     }
 
-    @java.lang.SuppressWarnings("all")
     public String getName() {
         return this.name;
     }
 
-    @java.lang.SuppressWarnings("all")
     public String getEmail() {
         return this.email;
     }
 
-    @java.lang.SuppressWarnings("all")
     public String getPassword() {
         return this.password;
     }
 
-    @java.lang.SuppressWarnings("all")
     public Role getRole() {
         return this.role;
     }
+    
+    public String getSpecialization() {
+        return this.specialization;
+    }
+    
+    public boolean isActive() {
+        return this.active;
+    }
 
-    @java.lang.SuppressWarnings("all")
     public void setId(final Long id) {
         this.id = id;
     }
 
-    @java.lang.SuppressWarnings("all")
     public void setName(final String name) {
         this.name = name;
     }
 
-    @java.lang.SuppressWarnings("all")
     public void setEmail(final String email) {
         this.email = email;
     }
 
-    @java.lang.SuppressWarnings("all")
     public void setPassword(final String password) {
         this.password = password;
     }
 
-    @java.lang.SuppressWarnings("all")
     public void setRole(final Role role) {
         this.role = role;
     }
-
-    @java.lang.Override
-    @java.lang.SuppressWarnings("all")
-    public boolean equals(final java.lang.Object o) {
-        if (o == this) return true;
-        if (!(o instanceof User)) return false;
-        final User other = (User) o;
-        if (!other.canEqual((java.lang.Object) this)) return false;
-        final java.lang.Object this$id = this.getId();
-        final java.lang.Object other$id = other.getId();
-        if (this$id == null ? other$id != null : !this$id.equals(other$id)) return false;
-        final java.lang.Object this$name = this.getName();
-        final java.lang.Object other$name = other.getName();
-        if (this$name == null ? other$name != null : !this$name.equals(other$name)) return false;
-        final java.lang.Object this$email = this.getEmail();
-        final java.lang.Object other$email = other.getEmail();
-        if (this$email == null ? other$email != null : !this$email.equals(other$email)) return false;
-        final java.lang.Object this$password = this.getPassword();
-        final java.lang.Object other$password = other.getPassword();
-        if (this$password == null ? other$password != null : !this$password.equals(other$password)) return false;
-        final java.lang.Object this$role = this.getRole();
-        final java.lang.Object other$role = other.getRole();
-        if (this$role == null ? other$role != null : !this$role.equals(other$role)) return false;
-        return true;
+    
+    public void setSpecialization(final String specialization) {
+        this.specialization = specialization;
     }
 
-    @java.lang.SuppressWarnings("all")
-    protected boolean canEqual(final java.lang.Object other) {
-        return other instanceof User;
+    public void setActive(final boolean active) {
+        this.active = active;
     }
 
-    @java.lang.Override
-    @java.lang.SuppressWarnings("all")
-    public int hashCode() {
-        final int PRIME = 59;
-        int result = 1;
-        final java.lang.Object $id = this.getId();
-        result = result * PRIME + ($id == null ? 43 : $id.hashCode());
-        final java.lang.Object $name = this.getName();
-        result = result * PRIME + ($name == null ? 43 : $name.hashCode());
-        final java.lang.Object $email = this.getEmail();
-        result = result * PRIME + ($email == null ? 43 : $email.hashCode());
-        final java.lang.Object $password = this.getPassword();
-        result = result * PRIME + ($password == null ? 43 : $password.hashCode());
-        final java.lang.Object $role = this.getRole();
-        result = result * PRIME + ($role == null ? 43 : $role.hashCode());
-        return result;
-    }
-
-    @java.lang.Override
-    @java.lang.SuppressWarnings("all")
-    public java.lang.String toString() {
-        return "User(id=" + this.getId() + ", name=" + this.getName() + ", email=" + this.getEmail() + ", password=" + this.getPassword() + ", role=" + this.getRole() + ")";
-    }
-
-    @java.lang.SuppressWarnings("all")
     public User() {
     }
 
-    @java.lang.SuppressWarnings("all")
-    public User(final Long id, final String name, final String email, final String password, final Role role) {
+    public User(final Long id, final String name, final String email, final String password, final Role role, final String specialization, final boolean active) {
         this.id = id;
         this.name = name;
         this.email = email;
         this.password = password;
         this.role = role;
+        this.specialization = specialization;
+        this.active = active;
     }
 }

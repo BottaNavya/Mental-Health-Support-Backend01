@@ -51,3 +51,43 @@ export const apiPost = async (endpoint, data) => {
         throw error;
     }
 };
+
+export const apiPut = async (endpoint, data) => {
+    try {
+        const response = await fetch(`${API}${endpoint}`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(data),
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => null);
+            throw new Error(errorData?.message || `API Error: ${response.status}`);
+        }
+        const contentType = response.headers.get("content-type");
+        if (contentType && contentType.indexOf("application/json") !== -1) {
+            return await response.json();
+        } else {
+            return await response.text();
+        }
+    } catch (error) {
+        console.error("apiPut Error", error);
+        throw error;
+    }
+};
+
+export const apiDelete = async (endpoint) => {
+    try {
+        const response = await fetch(`${API}${endpoint}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => null);
+            throw new Error(errorData?.message || `API Error: ${response.status}`);
+        }
+        return true;
+    } catch (error) {
+        console.error("apiDelete Error", error);
+        throw error;
+    }
+};
